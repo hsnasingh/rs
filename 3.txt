@@ -1,0 +1,375 @@
+Code:
+
+# ===================================================
+#  SIMPLE MENU-DRIVEN HYBRID MOVIE RECOMMENDER
+# Dataset: RS-A2_A3_movie.csv
+# (Now works with or without year in movie title)
+# ===================================================
+
+import pandas as pd
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import linear_kernel, pairwise_distances
+from sklearn.decomposition import TruncatedSVD
+from scipy.sparse import csr_matrix
+
+# --- Load Dataset ---
+data = pd.read_csv("RS-A2_A3_movie.csv")
+data.fillna('', inplace=True)
+
+# Basic column setup
+if 'title' not in data.columns:
+    data.rename(columns={data.columns[0]: 'title'}, inplace=True)
+if 'genres' not in data.columns:
+    data['genres'] = ''
+
+# Remove year from title for easy matching
+data['title_clean'] = data['title'].str.replace(r"\s*\(\d{4}\)", "", regex=True).str.strip()
+
+# --- Content-Based Filtering ---
+data['content'] = data['genres'].astype(str) + ' ' + data.get('description', '')
+tfidf = TfidfVectorizer(stop_words='english')
+tfidf_matrix = tfidf.fit_transform(data['content'])
+cosine_sim = linear_kernel(tfidf_matrix, tfidf_matrix)
+
+# --- Collaborative Filtering (Matrix Factorization using SVD) ---
+np.random.seed(42)
+num_users = 5
+ratings = pd.DataFrame({
+    'user_id': np.repeat(range(1, num_users + 1), 5),
+    'movie_id': np.random.randint(0, len(data), num_users * 5),
+    'rating': np.random.randint(3, 6, num_users * 5)
+})
+pivot = ratings.pivot(index='user_id', columns='movie_id', values='rating').fillna(0)
+svd = TruncatedSVD(n_components=3, random_state=42)
+latent = svd.fit_transform(csr_matrix(pivot))
+
+# --- Recommendation Functions ---
+def content_recommend(title):
+    """Recommend movies based on content similarity."""
+    title = title.strip()
+    if title not in data['title_clean'].values:
+        print(" Movie not found.")
+        return []
+    idx = data[data['title_clean'] == title].index[0]
+    sim_scores = cosine_sim[idx]
+    top = sim_scores.argsort()[-6:-1][::-1]
+    return data.iloc[top]['title'].tolist()
+
+def collaborative_recommend(user_id):
+    """Recommend movies based on similar users."""
+    if user_id not in pivot.index:
+        print(" User not found.")
+        return []
+    idx = list(pivot.index).index(user_id)
+    sims = pairwise_distances(latent[idx].reshape(1, -1), latent, metric='cosine')[0]
+    top_users = sims.argsort()[1:4]
+    recs = ratings[ratings['user_id'].isin(top_users)]['movie_id'].unique()[:5]
+    return data.iloc[recs]['title'].tolist()
+
+def hybrid_recommend(user_id, title):
+    """Combine content-based and collaborative recommendations."""
+    cb = content_recommend(title)
+    cf = collaborative_recommend(user_id)
+    return list(set(cb + cf))[:10]
+
+# --- Menu ---
+while True:
+    print("\n====== MOVIE RECOMMENDER MENU ======")
+    print("1. View Sample Movies")
+    print("2. Content-Based Recommendation")
+    print("3. Collaborative Recommendation")
+    print("4. Hybrid Recommendation")
+    print("5. Exit")
+    ch = input("Enter choice: ")
+
+    if ch == '1':
+        print(data[['title', 'genres']].head())
+
+    elif ch == '2':
+        t = input("Enter movie title: ")
+        recs = content_recommend(t)
+        print(" Recommendations:", recs)
+
+    elif ch == '3':
+        u = int(input("Enter user ID (1-5): "))
+        recs = collaborative_recommend(u)
+        print(" Recommendations:", recs)
+
+    elif ch == '4':
+        u = int(input("Enter user ID (1-5): "))
+        t = input("Enter movie title: ")
+        recs = hybrid_recommend(u, t)
+        print(" Hybrid Recommendations:", recs)
+
+    elif ch == '5':
+        print(" Goodbye!")
+        break
+
+    else:
+        print(" Invalid choice. Try again.")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Explanation:
+
+
+
+
+
+## 🎯 **Purpose of the Code**
+
+This program builds a **menu-driven hybrid movie recommender system** that suggests movies based on:
+
+1. **Content-based filtering** (based on movie descriptions or genres)
+2. **Collaborative filtering** (based on user ratings)
+3. **Hybrid recommendation** (a combination of both methods)
+
+It uses the dataset **`RS-A2_A3_movie.csv`** containing movie titles, genres, and optionally, descriptions.
+
+---
+
+## 🧩 **1. Importing Required Libraries**
+
+```python
+import pandas as pd
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import linear_kernel, pairwise_distances
+from sklearn.decomposition import TruncatedSVD
+from scipy.sparse import csr_matrix
+```
+
+### Explanation:
+
+* **pandas** → data handling (reading CSV, creating DataFrames)
+* **numpy** → numerical operations
+* **TfidfVectorizer** → converts text data (movie genres/descriptions) into numeric form (TF-IDF matrix)
+* **linear_kernel** → computes cosine similarity between movies for content-based filtering
+* **pairwise_distances** → finds distances between user vectors for collaborative filtering
+* **TruncatedSVD** → used for matrix factorization (reduces dimensionality of user–movie rating matrix)
+* **csr_matrix** → converts dense matrix into sparse format (saves memory)
+
+---
+
+## 📂 **2. Loading and Cleaning Dataset**
+
+```python
+data = pd.read_csv("RS-A2_A3_movie.csv")
+data.fillna('', inplace=True)
+```
+
+* Loads the dataset and fills missing values with empty strings to avoid errors later.
+
+### Basic column checks:
+
+```python
+if 'title' not in data.columns:
+    data.rename(columns={data.columns[0]: 'title'}, inplace=True)
+if 'genres' not in data.columns:
+    data['genres'] = ''
+```
+
+✅ Ensures the dataset always has `title` and `genres` columns, even if names differ.
+
+---
+
+## 🧹 **3. Cleaning Movie Titles**
+
+```python
+data['title_clean'] = data['title'].str.replace(r"\s*\(\d{4}\)", "", regex=True).str.strip()
+```
+
+* Removes the **year** (e.g., “(2012)”) from movie titles for easier matching.
+
+  * Example: `"Avatar (2009)" → "Avatar"`
+
+---
+
+## 🧠 **4. Content-Based Filtering**
+
+### Step 1: Combine content features
+
+```python
+data['content'] = data['genres'].astype(str) + ' ' + data.get('description', '')
+```
+
+Creates a combined text field (genres + description) for each movie.
+
+### Step 2: TF-IDF Vectorization
+
+```python
+tfidf = TfidfVectorizer(stop_words='english')
+tfidf_matrix = tfidf.fit_transform(data['content'])
+```
+
+* **TF-IDF (Term Frequency – Inverse Document Frequency):**
+  Represents importance of words in a document relative to all documents.
+* Each movie becomes a **vector** in a high-dimensional space of keywords.
+
+### Step 3: Cosine Similarity
+
+```python
+cosine_sim = linear_kernel(tfidf_matrix, tfidf_matrix)
+```
+
+* Calculates **cosine similarity** between every pair of movies.
+* High value → movies are similar in genre/content.
+
+---
+
+## 👥 **5. Collaborative Filtering (Matrix Factorization using SVD)**
+
+Here, since real user ratings are not available, random dummy data is created.
+
+```python
+np.random.seed(42)
+num_users = 5
+ratings = pd.DataFrame({
+    'user_id': np.repeat(range(1, num_users + 1), 5),
+    'movie_id': np.random.randint(0, len(data), num_users * 5),
+    'rating': np.random.randint(3, 6, num_users * 5)
+})
+```
+
+* Creates 5 users, each with 5 random movie ratings (between 3 and 5).
+
+### Step 2: Pivot the data
+
+```python
+pivot = ratings.pivot(index='user_id', columns='movie_id', values='rating').fillna(0)
+```
+
+Creates a **user–movie matrix** where rows = users, columns = movies, and values = ratings.
+
+### Step 3: Apply SVD
+
+```python
+svd = TruncatedSVD(n_components=3, random_state=42)
+latent = svd.fit_transform(csr_matrix(pivot))
+```
+
+* **SVD (Singular Value Decomposition):** Decomposes matrix into hidden **latent factors** representing user and movie characteristics.
+* Reduces large matrices into compact vector representations.
+* `latent` stores compressed user features.
+
+---
+
+## 🎬 **6. Recommendation Functions**
+
+### (a) Content-Based Recommendation
+
+```python
+def content_recommend(title):
+    title = title.strip()
+    if title not in data['title_clean'].values:
+        print(" Movie not found.")
+        return []
+    idx = data[data['title_clean'] == title].index[0]
+    sim_scores = cosine_sim[idx]
+    top = sim_scores.argsort()[-6:-1][::-1]
+    return data.iloc[top]['title'].tolist()
+```
+
+* Finds index of the given movie.
+* Retrieves similarity scores from `cosine_sim`.
+* Sorts and selects **top 5 most similar movies**.
+* Returns titles as recommendations.
+
+---
+
+### (b) Collaborative Recommendation
+
+```python
+def collaborative_recommend(user_id):
+    if user_id not in pivot.index:
+        print(" User not found.")
+        return []
+    idx = list(pivot.index).index(user_id)
+    sims = pairwise_distances(latent[idx].reshape(1, -1), latent, metric='cosine')[0]
+    top_users = sims.argsort()[1:4]
+    recs = ratings[ratings['user_id'].isin(top_users)]['movie_id'].unique()[:5]
+    return data.iloc[recs]['title'].tolist()
+```
+
+* Finds **similar users** using cosine distance between latent vectors.
+* Selects movies watched by similar users (top 3).
+* Returns those movies as recommendations.
+
+---
+
+### (c) Hybrid Recommendation
+
+```python
+def hybrid_recommend(user_id, title):
+    cb = content_recommend(title)
+    cf = collaborative_recommend(user_id)
+    return list(set(cb + cf))[:10]
+```
+
+* Combines both methods:
+
+  * **Content-based** suggestions (similar movies to given title)
+  * **Collaborative** suggestions (movies liked by similar users)
+* Returns a **merged unique list** of up to 10 movies.
+
+---
+
+## 🧭 **7. Menu-Driven Interface**
+
+```python
+while True:
+    print("\n====== MOVIE RECOMMENDER MENU ======")
+    ...
+```
+
+### Menu options:
+
+1. View sample movies
+2. Get content-based recommendations
+3. Get collaborative recommendations
+4. Get hybrid recommendations
+5. Exit
+
+Depending on the user’s choice:
+
+* The corresponding function (`content_recommend`, `collaborative_recommend`, or `hybrid_recommend`) is called.
+* Recommendations are displayed.
+
+---
+
+## 💡 **Summary of Core Concepts**
+
+| Concept                        | Description                                                                                                           |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| **Content-Based Filtering**    | Recommends movies similar to the given one, based on metadata (genres, description). Uses TF-IDF + cosine similarity. |
+| **Collaborative Filtering**    | Recommends movies based on similar users’ ratings. Uses SVD to find latent factors.                                   |
+| **Hybrid Approach**            | Combines both techniques to overcome their individual weaknesses.                                                     |
+| **Matrix Factorization (SVD)** | Decomposes user–item matrix into lower dimensions to reveal hidden patterns between users and movies.                 |
+
+---
+
+## 🧠 **Example Scenario**
+
+If user inputs:
+
+* **Movie:** "Avatar"
+* **User ID:** 3
+
+Then:
+
+* **Content-based** → finds movies similar to "Avatar" in genre/description.
+* **Collaborative** → finds users similar to user 3 and recommends their favorite movies.
+* **Hybrid** → merges both recommendation lists for a better set of suggestions.
+

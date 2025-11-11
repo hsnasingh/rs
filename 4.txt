@@ -1,0 +1,286 @@
+Code:
+
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+
+df = pd.read_csv("RS-A4_SEER Breast Cancer Dataset .csv", sep=None, engine='python')
+print(df)
+
+
+# 2️⃣ Clean data
+df = df.loc[:, ~df.columns.str.contains('^Unnamed')]
+df = df.ffill().bfill()
+
+# 3️⃣ Encode categorical columns
+for col in df.columns:
+    if df[col].dtype == 'object':
+        df[col] = df[col].astype('category').cat.codes
+
+# 4️⃣ Split data
+target_col = "Status"
+X = df.drop(columns=[target_col])
+y = df[target_col]
+
+# 5️⃣ Train-test split
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+# 6️⃣ Train model
+model = RandomForestClassifier(random_state=42)
+model.fit(X_train, y_train)
+
+# 7️⃣ Evaluate model
+y_pred = model.predict(X_test)
+print(" Accuracy:", round(accuracy_score(y_test, y_pred) * 100, 2), "%")
+print("\n Classification Report:\n", classification_report(y_test, y_pred))
+
+# 8️⃣ Confusion Matrix
+cm = confusion_matrix(y_test, y_pred)
+plt.figure(figsize=(6, 4))
+sns.heatmap(cm, annot=True, fmt='d', cmap='Purples', 
+            xticklabels=['Dead', 'Alive'], yticklabels=['Dead', 'Alive'])
+plt.xlabel('Predicted')
+plt.ylabel('Actual')
+plt.title('Confusion Matrix')
+plt.show()
+
+# 9️⃣ Recommendation Section
+print("\n Enter patient details to predict prognosis:")
+sample = {}
+
+# 🔹 Instead of 'Race', ask for 'Tumor Size'
+for col in X.columns:
+    if col == 'Race':
+        value = float(input(f"Enter Tumor Size value: "))
+    else:
+        value = float(input(f"Enter value for {col}: "))
+    sample[col] = value
+
+new_data = pd.DataFrame([sample])
+prediction = model.predict(new_data)[0]
+
+if prediction == 1:
+    print("\n Recommendation: The patient is likely to SURVIVE (Alive).")
+else:
+    print("\n Recommendation: The patient is likely to have a POOR PROGNOSIS (Dead).")
+
+
+
+
+
+
+
+
+
+
+
+
+Explanation:
+
+
+
+Let’s go step-by-step through the **Breast Cancer Prognosis Prediction** code 👇
+
+---
+
+## 🧠 **1️⃣ Importing Libraries**
+
+```python
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+```
+
+* **pandas** → to load and handle the dataset.
+* **matplotlib** and **seaborn** → for plotting graphs and the confusion matrix.
+* **sklearn.model_selection.train_test_split** → to split the dataset into training and testing sets.
+* **RandomForestClassifier** → machine learning model used for classification.
+* **accuracy_score**, **classification_report**, **confusion_matrix** → for model evaluation metrics.
+
+---
+
+## 📄 **2️⃣ Load the dataset**
+
+```python
+df = pd.read_csv("RS-A4_SEER Breast Cancer Dataset .csv", sep=None, engine='python')
+print(df)
+```
+
+* Reads the **SEER Breast Cancer dataset** (CSV file) into a DataFrame.
+* `sep=None` and `engine='python'` let pandas automatically detect the correct separator (comma, semicolon, etc.).
+* `print(df)` shows the loaded data.
+
+---
+
+## 🧹 **3️⃣ Clean the data**
+
+```python
+df = df.loc[:, ~df.columns.str.contains('^Unnamed')]
+df = df.ffill().bfill()
+```
+
+* Removes unnecessary **Unnamed columns** (which may appear during CSV saving).
+* Uses **forward fill** (`ffill`) and **backward fill** (`bfill`) to handle missing values by filling them with nearest valid values.
+
+---
+
+## 🔢 **4️⃣ Encode categorical columns**
+
+```python
+for col in df.columns:
+    if df[col].dtype == 'object':
+        df[col] = df[col].astype('category').cat.codes
+```
+
+* Converts all text (categorical) columns into numeric codes.
+  Example:
+
+  ```
+  Gender: ['Male', 'Female'] → [0, 1]
+  Status: ['Alive', 'Dead'] → [1, 0]
+  ```
+* This step is essential because ML models like Random Forest need numeric input.
+
+---
+
+## 🎯 **5️⃣ Define features and target**
+
+```python
+target_col = "Status"
+X = df.drop(columns=[target_col])
+y = df[target_col]
+```
+
+* `X` → All feature columns (predictors).
+* `y` → Target variable (here, “Status” — whether the patient is *Alive* or *Dead*).
+
+---
+
+## ✂️ **6️⃣ Split the data**
+
+```python
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42)
+```
+
+* Splits data into **80% training** and **20% testing**.
+* `random_state=42` ensures reproducibility (same split every time).
+
+---
+
+## 🌳 **7️⃣ Train the Random Forest Model**
+
+```python
+model = RandomForestClassifier(random_state=42)
+model.fit(X_train, y_train)
+```
+
+* Initializes a **Random Forest Classifier** (ensemble of decision trees).
+* Trains (`fit`) the model on the training data.
+
+---
+
+## 📈 **8️⃣ Evaluate the model**
+
+```python
+y_pred = model.predict(X_test)
+print(" Accuracy:", round(accuracy_score(y_test, y_pred) * 100, 2), "%")
+print("\n Classification Report:\n", classification_report(y_test, y_pred))
+```
+
+* Predicts `y_pred` for the test set.
+* Calculates:
+
+  * **Accuracy** → Percentage of correct predictions.
+  * **Classification Report** → Precision, Recall, and F1-score for each class (Alive/Dead).
+
+---
+
+## 🔲 **9️⃣ Confusion Matrix Visualization**
+
+```python
+cm = confusion_matrix(y_test, y_pred)
+plt.figure(figsize=(6, 4))
+sns.heatmap(cm, annot=True, fmt='d', cmap='Purples',
+            xticklabels=['Dead', 'Alive'], yticklabels=['Dead', 'Alive'])
+plt.xlabel('Predicted')
+plt.ylabel('Actual')
+plt.title('Confusion Matrix')
+plt.show()
+```
+
+* Creates a **confusion matrix** showing:
+
+  * True Positives (correct Alive)
+  * True Negatives (correct Dead)
+  * False Positives and False Negatives
+* The heatmap visually shows model performance.
+
+---
+
+## 👩‍⚕️ **🔟 Recommendation Section — User Prediction**
+
+```python
+print("\n Enter patient details to predict prognosis:")
+sample = {}
+
+for col in X.columns:
+    if col == 'Race':
+        value = float(input(f"Enter Tumor Size value: "))
+    else:
+        value = float(input(f"Enter value for {col}: "))
+    sample[col] = value
+```
+
+* Asks the user to **input values for each feature column**.
+* A special case replaces *Race* input with *Tumor Size* (for better user relevance).
+* Stores all values in a dictionary `sample`.
+
+---
+
+## 🧩 **Create DataFrame and Predict**
+
+```python
+new_data = pd.DataFrame([sample])
+prediction = model.predict(new_data)[0]
+```
+
+* Converts user input into a single-row DataFrame.
+* Uses the trained model to predict the outcome (Alive or Dead).
+
+---
+
+## 💡 **Show Recommendation**
+
+```python
+if prediction == 1:
+    print("\n Recommendation: The patient is likely to SURVIVE (Alive).")
+else:
+    print("\n Recommendation: The patient is likely to have a POOR PROGNOSIS (Dead).")
+```
+
+* Based on prediction result (`1` → Alive, `0` → Dead), displays a recommendation message.
+
+---
+
+## ✅ **📘 Summary of What This Code Does**
+
+| Step | Task             | Description                                 |
+| ---- | ---------------- | ------------------------------------------- |
+| 1    | Data Loading     | Loads SEER dataset                          |
+| 2    | Data Cleaning    | Removes nulls and unnamed columns           |
+| 3    | Encoding         | Converts text to numbers                    |
+| 4    | Data Split       | Defines X (features) and y (target)         |
+| 5    | Train-Test Split | Divides data into training and testing sets |
+| 6    | Model Training   | Trains a Random Forest classifier           |
+| 7    | Evaluation       | Computes accuracy and performance metrics   |
+| 8    | Visualization    | Shows confusion matrix heatmap              |
+| 9    | Prediction       | Takes new patient details                   |
+| 10   | Recommendation   | Predicts survival prognosis                 |
+

@@ -1,0 +1,341 @@
+Code:
+
+# MENU-DRIVEN CONTENT-BASED MOVIE RECOMMENDER SYSTEM (by Movie ID)
+
+# 1. Import required libraries
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+# 2. Load dataset (ensure the file is in the same folder)
+file_path = "RS-A2_A3_Filtered_Ratings.csv"
+df = pd.read_csv(file_path)
+
+# 3. Preprocess dataset
+df.dropna(inplace=True)
+
+# Combine all textual features to form "content" for similarity
+text_cols = df.select_dtypes('object').columns
+if len(text_cols) == 0:
+    print("No text columns found for content-based filtering.")
+    df['content'] = df.apply(lambda x: ' '.join(x.astype(str)), axis=1)
+else:
+    df['content'] = df[text_cols].apply(lambda x: ' '.join(x.astype(str)), axis=1)
+
+# 4. TF-IDF + Similarity computation
+tfidf = TfidfVectorizer(stop_words='english')
+tfidf_matrix = tfidf.fit_transform(df['content'])
+cosine_sim = cosine_similarity(tfidf_matrix)
+
+# 5. Recommendation Function (by movieId)
+def recommend_by_id(movie_id, n=5):
+    if 'movieId' not in df.columns:
+        print("'movieId' column not found in dataset.")
+        return
+    if movie_id not in df['movieId'].values:
+        print("Movie ID not found. Please try again.")
+        return
+
+    idx = df.index[df['movieId'] == movie_id][0]
+    scores = list(enumerate(cosine_sim[idx]))
+    similar = sorted(scores, key=lambda x: x[1], reverse=True)[1:n+1]
+
+    print(f"\nTop {n} movies similar to Movie ID {movie_id}:\n")
+    for i, s in similar:
+        print(f"Movie ID: {df['movieId'].iloc[i]}  (Similarity: {s:.2f})")
+
+# 6. Menu System
+while True:
+    print("\n===== MOVIE RECOMMENDER MENU =====")
+    print("1. View first 5 rows of dataset")
+    print("2. Recommend similar movies (enter Movie ID)")
+    print("3. View average similarity score")
+    print("4. Exit")
+
+    choice = input("\nEnter your choice (1-4): ")
+
+    if choice == '1':
+        print("\nFirst 5 rows of dataset:\n")
+        print(df.head())
+
+    elif choice == '2':
+        try:
+            movie_id = int(input("\nEnter Movie ID: "))
+            recommend_by_id(movie_id)
+        except ValueError:
+            print("Please enter a valid numeric Movie ID.")
+
+    elif choice == '3':
+        print("\nAverage Similarity Between Movies:", cosine_sim.mean().round(4))
+
+    elif choice == '4':
+        print("\nExiting the program. Thank you!")
+        break
+
+    else:
+        print("Invalid choice. Please enter a number between 1 and 4.")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Explanation:   
+
+
+## 🎯 **Overall Objective**
+
+The program builds a **menu-driven content-based movie recommender** that:
+
+* Reads a movie dataset.
+* Calculates text similarity between movies.
+* Recommends similar movies based on **movie ID**.
+
+---
+
+## 🧩 **Step 1: Import Libraries**
+
+```python
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+```
+
+* **pandas** → Used to handle CSV data.
+* **TfidfVectorizer** → Converts text data into numerical vectors using **TF-IDF** (Term Frequency–Inverse Document Frequency).
+* **cosine_similarity** → Measures how similar two movies are based on their TF-IDF vectors (range: 0 to 1).
+
+---
+
+## 📂 **Step 2: Load Dataset**
+
+```python
+file_path = "RS-A2_A3_Filtered_Ratings.csv"
+df = pd.read_csv(file_path)
+```
+
+* Loads the dataset file into a DataFrame named `df`.
+* Make sure the CSV file is in the same folder as the script.
+
+---
+
+## 🧹 **Step 3: Preprocess the Dataset**
+
+```python
+df.dropna(inplace=True)
+```
+
+* Removes any rows that contain **missing values** (`NaN`).
+
+---
+
+### Combine Textual Information into One “Content” Column
+
+```python
+text_cols = df.select_dtypes('object').columns
+```
+
+* Finds all **text columns** (like movie title, genre, description).
+
+#### If there are no text columns:
+
+```python
+if len(text_cols) == 0:
+    print("No text columns found for content-based filtering.")
+    df['content'] = df.apply(lambda x: ' '.join(x.astype(str)), axis=1)
+```
+
+* Joins all column values in a row into one string to still allow similarity calculation.
+
+#### If there are text columns:
+
+```python
+else:
+    df['content'] = df[text_cols].apply(lambda x: ' '.join(x.astype(str)), axis=1)
+```
+
+* Joins all text columns (like *title + genre + description*) into one combined **content** field.
+* Example: `"Toy Story Animation Adventure Comedy"`
+
+---
+
+## 🔢 **Step 4: Convert Text to TF-IDF Vectors**
+
+```python
+tfidf = TfidfVectorizer(stop_words='english')
+tfidf_matrix = tfidf.fit_transform(df['content'])
+```
+
+* **TF-IDF (Term Frequency–Inverse Document Frequency):**
+
+  * Converts each movie’s text into a numeric vector.
+  * Words that appear in many movies are given **less weight** (common words like “the”, “movie”, etc.).
+  * Words unique to a movie are given **higher weight**.
+
+#### Compute Similarity Matrix:
+
+```python
+cosine_sim = cosine_similarity(tfidf_matrix)
+```
+
+* Creates a **cosine similarity matrix**, where each value represents how similar two movies are:
+
+  * `cosine_sim[i][j]` → similarity between movie *i* and *j*.
+
+---
+
+## 🎬 **Step 5: Recommendation Function**
+
+```python
+def recommend_by_id(movie_id, n=5):
+```
+
+This function finds and prints **top N similar movies** to a given `movie_id`.
+
+### Step-by-step:
+
+1. **Check if column exists:**
+
+   ```python
+   if 'movieId' not in df.columns:
+       print("'movieId' column not found in dataset.")
+       return
+   ```
+2. **Check if given ID exists:**
+
+   ```python
+   if movie_id not in df['movieId'].values:
+       print("Movie ID not found. Please try again.")
+       return
+   ```
+3. **Find the row index of the movie:**
+
+   ```python
+   idx = df.index[df['movieId'] == movie_id][0]
+   ```
+4. **Get similarity scores:**
+
+   ```python
+   scores = list(enumerate(cosine_sim[idx]))
+   ```
+
+   * Each element: `(movie_index, similarity_score)`
+5. **Sort by similarity (excluding itself):**
+
+   ```python
+   similar = sorted(scores, key=lambda x: x[1], reverse=True)[1:n+1]
+   ```
+6. **Display top N results:**
+
+   ```python
+   for i, s in similar:
+       print(f"Movie ID: {df['movieId'].iloc[i]}  (Similarity: {s:.2f})")
+   ```
+
+---
+
+## 🧭 **Step 6: Menu-Driven Interface**
+
+A loop runs until the user chooses to exit:
+
+```python
+while True:
+    print("\n===== MOVIE RECOMMENDER MENU =====")
+    print("1. View first 5 rows of dataset")
+    print("2. Recommend similar movies (enter Movie ID)")
+    print("3. View average similarity score")
+    print("4. Exit")
+```
+
+### Options:
+
+#### **1️⃣ View Dataset**
+
+```python
+print(df.head())
+```
+
+Shows the first 5 rows.
+
+#### **2️⃣ Recommend Movies**
+
+```python
+movie_id = int(input("Enter Movie ID: "))
+recommend_by_id(movie_id)
+```
+
+Calls the function to print similar movies.
+
+#### **3️⃣ Average Similarity**
+
+```python
+print("Average Similarity Between Movies:", cosine_sim.mean().round(4))
+```
+
+Shows overall average similarity score.
+
+#### **4️⃣ Exit**
+
+```python
+break
+```
+
+Stops the program.
+
+---
+
+## ⚙️ **How It Works Internally**
+
+| Step | Process                | Description                                         |
+| ---- | ---------------------- | --------------------------------------------------- |
+| 1    | Data Input             | Read the dataset (CSV).                             |
+| 2    | Feature Creation       | Combine text columns into “content”.                |
+| 3    | TF-IDF Transformation  | Convert text to numeric vectors.                    |
+| 4    | Similarity Computation | Compute cosine similarity between vectors.          |
+| 5    | Recommendation         | Pick top N movies similar to the selected Movie ID. |
+| 6    | Interaction            | User selects what to do from the menu.              |
+
+---
+
+## 💡 **Example Output**
+
+```
+===== MOVIE RECOMMENDER MENU =====
+1. View first 5 rows of dataset
+2. Recommend similar movies (enter Movie ID)
+3. View average similarity score
+4. Exit
+
+Enter your choice (1-4): 2
+Enter Movie ID: 1
+
+Top 5 movies similar to Movie ID 1:
+Movie ID: 10  (Similarity: 0.75)
+Movie ID: 15  (Similarity: 0.71)
+Movie ID: 3   (Similarity: 0.66)
+Movie ID: 7   (Similarity: 0.62)
+Movie ID: 20  (Similarity: 0.59)
+```
+
+---
+
+## 🧠 **Key Concepts to Remember for Viva**
+
+* **TF-IDF** → Converts movie descriptions into weighted numerical vectors.
+* **Cosine Similarity** → Measures text similarity based on vector angles.
+* **Content-Based Filtering** → Recommends movies similar in content (not user ratings).
+* **Movie ID Lookup** → Ensures user-friendly recommendation by ID.
+* **Menu System** → Makes it an interactive console-based recommender.
+
+
